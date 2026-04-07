@@ -4,7 +4,8 @@ Baseline inference for git_maintenance OpenEnv.
 Environment variables (see assignment):
   API_BASE_URL, MODEL_NAME, HF_TOKEN (or OPENAI_API_KEY)
   LOCAL_IMAGE_NAME / IMAGE_NAME — Docker image for from_docker_image()
-  GIT_MAINTENANCE_SERVER_URL — optional HTTP URL to a running server (skips Docker)
+  GIT_MAINTENANCE_SERVER_URL — HTTP URL of a running server (default: http://127.0.0.1:8000
+    when no Docker image is set — start the server with: python -m server.app --port 8000)
 
   GIT_MAINTENANCE_TASK: easy | medium | hard | all
 """
@@ -15,6 +16,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import textwrap
 from typing import Any, List, Optional
 
@@ -24,6 +26,10 @@ from git_maintenance.client import GitMaintenanceEnv
 from git_maintenance.models import GitMaintenanceAction
 
 IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME") or os.getenv("IMAGE_NAME")
+# When not using Docker, connect to a local OpenEnv server (same machine default).
+DEFAULT_LOCAL_SERVER_URL = os.getenv(
+    "GIT_MAINTENANCE_SERVER_URL_DEFAULT", "http://127.0.0.1:8000"
+)
 API_KEY = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
 API_BASE_URL = os.getenv("API_BASE_URL") or "https://router.huggingface.co/v1"
 MODEL_NAME = os.getenv("MODEL_NAME") or "Qwen/Qwen2.5-72B-Instruct"
@@ -101,32 +107,60 @@ def build_system_prompt(task_id: str) -> str:
         """
     ).strip()
     if task_id == "easy":
-        spec = "Task: find open issues labeled bug; then submit with issue_ids listing their numbers."
+        spec = (
+            "Task: List open issues with label bug (use list_issues with labels [\"bug\"] and "
+            "issue_state \"open\"). Then submit with issue_ids set to the matching issue numbers "
+            "(integers), e.g. [1, 3]."
+        )
     elif task_id == "medium":
         spec = (
-            "Task: create branch fix/readme-update, edit docs/README.md to include the required "
-            "maintenance line, commit with docs: ... README in the message, then submit."
+            "Task: On branch main, create_branch \"fix/readme-update\" from main. "
+            "write_file path \"docs/README.md\" with content that includes the exact line "
+            "containing \"Maintained by OpenEnv.\". commit with a message that contains both "
+            "\"docs:\" and \"README\". Then submit."
         )
     else:
         spec = (
-            "Task: inspect PR 7, read src/config.py from the PR, comment on the syntax-error line, "
-            "then submit."
+            "Task: get_pull_request 7, optionally get_pull_request_file for path \"src/config.py\". "
+            "add_review_comment on pull_number 7, path \"src/config.py\", line_number 4 (1-based), "
+            "comment_body must mention the syntax/parameter problem. Then submit."
         )
     return common + "\n\n" + spec
+
+
+async def _connect_or_exit(env: GitMaintenanceEnv, display_url: str) -> None:
+    try:
+        await env.connect()
+    except Exception as exc:
+        print(
+            f"ERROR: Cannot open WebSocket to OpenEnv at {display_url}.\n"
+            "Start the HTTP server first (same machine), in another terminal:\n"
+            "  cd /path/to/this/repo && python -m server.app --port 8000\n"
+            "Then check: curl -s http://127.0.0.1:8000/health\n"
+            f"Underlying error: {exc!r}",
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(1) from exc
 
 
 async def open_env_client() -> GitMaintenanceEnv:
     url = os.getenv("GIT_MAINTENANCE_SERVER_URL")
     if url:
         env = GitMaintenanceEnv(base_url=url)
-        await env.connect()
+        await _connect_or_exit(env, url)
         return env
-    if not IMAGE_NAME:
-        raise RuntimeError(
-            "Set LOCAL_IMAGE_NAME or IMAGE_NAME for Docker, or GIT_MAINTENANCE_SERVER_URL "
-            "for a running OpenEnv server."
-        )
-    return await GitMaintenanceEnv.from_docker_image(IMAGE_NAME)
+    if IMAGE_NAME:
+        return await GitMaintenanceEnv.from_docker_image(IMAGE_NAME)
+    # Local dev: no Docker image → use local FastAPI server (must be running).
+    print(
+        f"[INFO] Connecting to OpenEnv at {DEFAULT_LOCAL_SERVER_URL} "
+        f"(set GIT_MAINTENANCE_SERVER_URL to override, or LOCAL_IMAGE_NAME for Docker).",
+        flush=True,
+    )
+    env = GitMaintenanceEnv(base_url=DEFAULT_LOCAL_SERVER_URL)
+    await _connect_or_exit(env, DEFAULT_LOCAL_SERVER_URL)
+    return env
 
 
 async def run_episode(
@@ -234,9 +268,14 @@ async def run_episode(
 
 async def main() -> None:
     if not API_KEY:
-        print("[DEBUG] Missing HF_TOKEN / OPENAI_API_KEY", flush=True)
+        print(
+            "ERROR: Set HF_TOKEN or OPENAI_API_KEY (inference calls the chat API).",
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(1)
 
-    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY or "dummy")
+    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
 
     tasks: List[str]
     if TASK_ENV.lower() == "all":

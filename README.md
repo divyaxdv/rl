@@ -22,13 +22,13 @@ Simulated **repository maintenance** workflows: issue triage (GitHub-style label
 cd /path/to/this/repo
 uv sync
 openenv validate
+pytest
 uv run server --port 8000
 ```
 
-In another shell:
+In another shell (`inference.py` defaults to `http://127.0.0.1:8000` when you are not using Docker):
 
 ```bash
-export GIT_MAINTENANCE_SERVER_URL=http://127.0.0.1:8000
 export HF_TOKEN=...   # or OPENAI_API_KEY
 export API_BASE_URL=... 
 export MODEL_NAME=...

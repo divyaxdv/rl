@@ -22,3 +22,8 @@ server = "server.app:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["git_maintenance*", "server*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"

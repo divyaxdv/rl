@@ -3,12 +3,13 @@ pyproject.toml
 git_maintenance/__init__.py
 git_maintenance/client.py
 git_maintenance/models.py
-git_maintenance/server/__init__.py
-git_maintenance/server/app.py
-git_maintenance/server/git_maintenance_environment.py
 openenv_git_maintenance.egg-info/PKG-INFO
 openenv_git_maintenance.egg-info/SOURCES.txt
 openenv_git_maintenance.egg-info/dependency_links.txt
 openenv_git_maintenance.egg-info/entry_points.txt
 openenv_git_maintenance.egg-info/requires.txt
 openenv_git_maintenance.egg-info/top_level.txt
+server/__init__.py
+server/app.py
+server/git_maintenance_environment.py
+tests/test_golden_tasks.py
