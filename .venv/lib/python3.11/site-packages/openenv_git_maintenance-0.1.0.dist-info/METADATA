@@ -1,0 +1,8 @@
+Metadata-Version: 2.4
+Name: openenv-git-maintenance
+Version: 0.1.0
+Summary: Simulated GitHub repository maintenance for OpenEnv
+Requires-Python: >=3.10
+Requires-Dist: openenv-core[core]>=0.2.2
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0.0; extra == "dev"

@@ -1,0 +1,2 @@
+[console_scripts]
+server = git_maintenance.server.app:main
